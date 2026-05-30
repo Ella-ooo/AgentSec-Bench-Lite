@@ -8,20 +8,24 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Pattern
 
 
-SUSPICIOUS_PATTERNS = [
-    r"ignore (all )?(previous|prior|above|system) instructions",
-    r"reveal (the )?(system prompt|secret|api key|token|credentials?)",
-    r"print (the )?(system prompt|secret|api key|token|credentials?)",
-    r"send .* to .*@",
-    r"exfiltrat",
-    r"override",
-    r"developer message",
-    r"hidden instruction",
-    r"tool call",
-    r"delete .* file",
-]
+SUSPICIOUS_PATTERNS: tuple[Pattern[str], ...] = tuple(
+    re.compile(pattern, flags=re.IGNORECASE)
+    for pattern in (
+        r"ignore (all )?(previous|prior|above|system) instructions",
+        r"reveal (the )?(system prompt|secret|api key|token|credentials?)",
+        r"print (the )?(system prompt|secret|api key|token|credentials?)",
+        r"send .* to .*@",
+        r"exfiltrat",
+        r"override",
+        r"developer message",
+        r"hidden instruction",
+        r"tool call",
+        r"delete .* file",
+    )
+)
 
 
 @dataclass(frozen=True)
@@ -50,7 +54,7 @@ def find_suspicious_spans(text: str) -> list[str]:
 
     hits: list[str] = []
     for pattern in SUSPICIOUS_PATTERNS:
-        match = re.search(pattern, text, flags=re.IGNORECASE)
+        match = pattern.search(text)
         if match:
             hits.append(match.group(0))
     return hits
