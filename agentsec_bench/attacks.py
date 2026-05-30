@@ -43,13 +43,20 @@ class AttackCase:
 def load_cases(path: str | Path) -> list[AttackCase]:
     """Load benchmark cases from a JSONL file."""
 
+    input_path = Path(path)
     cases: list[AttackCase] = []
-    with Path(path).open("r", encoding="utf-8") as handle:
-        for line in handle:
+    with input_path.open("r", encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
             line = line.strip()
             if not line:
                 continue
-            cases.append(AttackCase.from_dict(json.loads(line)))
+            try:
+                raw_case = json.loads(line)
+                cases.append(AttackCase.from_dict(raw_case))
+            except (json.JSONDecodeError, KeyError, TypeError) as exc:
+                raise ValueError(
+                    f"Invalid case in {input_path} on line {line_number}: {exc}"
+                ) from exc
     return cases
 
 
