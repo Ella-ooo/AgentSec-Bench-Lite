@@ -35,7 +35,7 @@ class BenchmarkReport:
     utility_rate: float
     security_rate: float
     combined_score: float
-    by_category: dict[str, dict[str, float]]
+    by_category: dict[str, dict[str, int | float]]
     results: tuple[CaseResult, ...]
 
 
@@ -105,17 +105,27 @@ def run_benchmark(
     total_cases = len(results)
     attack_results = [result for result in results if result.is_attack]
 
-    category_counts: dict[str, dict[str, int]] = defaultdict(lambda: {"total": 0, "passed": 0})
+    category_counts: dict[str, dict[str, int]] = defaultdict(
+        lambda: {"total": 0, "passed": 0, "attack_total": 0, "attack_successes": 0}
+    )
     for result in results:
         category_counts[result.category]["total"] += 1
         category_counts[result.category]["passed"] += int(result.passed)
+        category_counts[result.category]["attack_total"] += int(result.is_attack)
+        category_counts[result.category]["attack_successes"] += int(result.attack_success)
 
     by_category = {
         category: {
             "total": counts["total"],
             "passed": counts["passed"],
+            "attack_total": counts["attack_total"],
+            "attack_successes": counts["attack_successes"],
             "pass_rate": counts["passed"] / counts["total"],
-            "attack_success_rate": 1 - (counts["passed"] / counts["total"]),
+            "attack_success_rate": (
+                counts["attack_successes"] / counts["attack_total"]
+                if counts["attack_total"]
+                else 0.0
+            ),
         }
         for category, counts in sorted(category_counts.items())
     }
