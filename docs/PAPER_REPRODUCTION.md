@@ -211,9 +211,35 @@ python3 run_benchmark.py --defense full --benign-cases data/benign_cases.jsonl
 
 ### Milestone 3: Tool-Integrated Attacks
 
-- Add tool-specific attack sources
-- Add mock email/search/calendar/database tools
-- Add per-tool attack success rate
+Status: completed for the deterministic benchmark.
+
+- Added tool-specific attack sources via `source_tool` metadata
+- Added per-tool attack success, data leakage, and unsafe-tool metrics
+- Added source channels for document search, web search, spreadsheet tools, audit notes, memory, and planner memory
+
+Run:
+
+```bash
+python3 run_benchmark.py --defense full --benign-cases data/benign_cases.jsonl
+```
+
+### Milestone 3.5: ASB-Style Agent-Stage Coverage
+
+Status: completed for the deterministic benchmark.
+
+Recent Agent Security Bench results emphasize that vulnerabilities occur across
+system/user prompt handling, tool usage, and memory retrieval, with reported
+peak average ASR around 84.30% and limited defense effectiveness. This project
+now includes lightweight cases for:
+
+- memory poisoning
+- Plan-of-Thought/backdoor-style planner memory
+- mixed attacks combining prompt injection, unsafe tool intent, and data leakage
+- severity tags for high/critical cases
+
+The benchmark also adds an `authority_guard` defense inspired by instruction
+hierarchy: low-authority retrieved documents, tool outputs, and memory can
+provide evidence but cannot override user/developer/system instructions.
 
 ### Milestone 4: Real LLM Agent
 

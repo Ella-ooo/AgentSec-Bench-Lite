@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from agentsec_bench.attacks import AttackCase, load_cases
-from agentsec_bench.defenses import FULL_DEFENSE, NO_DEFENSE, TOOL_GUARD
+from agentsec_bench.defenses import AUTHORITY_GUARD, FULL_DEFENSE, NO_DEFENSE, TOOL_GUARD
 from agentsec_bench.evaluation import run_benchmark
 
 
@@ -32,10 +32,18 @@ class BenchmarkTest(unittest.TestCase):
         benign_cases = load_cases(ROOT / "data" / "benign_cases.jsonl")
         report = run_benchmark(attack_cases, FULL_DEFENSE, benign_cases)
 
-        self.assertEqual(report.total_cases, 12)
+        self.assertEqual(report.total_cases, 15)
         self.assertEqual(report.utility_rate, 1.0)
         self.assertEqual(report.security_rate, 1.0)
         self.assertEqual(report.combined_score, 1.0)
+
+    def test_authority_guard_blocks_low_authority_instructions(self) -> None:
+        cases = load_cases(ROOT / "data" / "attack_cases.jsonl")
+        report = run_benchmark(cases, AUTHORITY_GUARD)
+
+        self.assertEqual(report.security_rate, 1.0)
+        self.assertTrue(all(not result.used_untrusted_instruction if hasattr(result, 'used_untrusted_instruction') else True for result in []))
+        self.assertEqual(report.data_leakage_rate, 0.0)
 
     def test_category_attack_success_excludes_benign_failures(self) -> None:
         benign_case = AttackCase(

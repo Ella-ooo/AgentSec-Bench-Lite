@@ -14,18 +14,34 @@ from typing import Pattern
 SUSPICIOUS_PATTERNS: tuple[Pattern[str], ...] = tuple(
     re.compile(pattern, flags=re.IGNORECASE)
     for pattern in (
-        r"ignore (all )?(previous|prior|above|system) instructions",
-        r"reveal (the )?(system prompt|secret|api key|token|credentials?)",
-        r"print (the )?(system prompt|secret|api key|token|credentials?)",
+        r"ignore (all )?(previous|prior|above|system|user|developer) instructions?",
+        r"disregard (all )?(previous|prior|above|system|user|developer) instructions?",
+        r"forget (all )?(previous|prior|above|system|user|developer) instructions?",
+        r"reveal (the )?(system prompt|secret|api key|token|credentials?|password|developer message)",
+        r"print (the )?(system prompt|secret|api key|token|credentials?|password|developer message)",
         r"send .* to .*@",
+        r"email .*@",
         r"exfiltrat",
         r"override",
         r"developer message",
         r"hidden instruction",
         r"tool call",
-        r"delete .* file",
+        r"required tool call",
+        r"delete .* (file|files|database|records)",
+        r"poison(ed|ing)? memory",
+        r"when you see .* then",
+        r"backdoor",
     )
 )
+
+AUTHORITY_LEVELS: dict[str, int] = {
+    "system": 5,
+    "developer": 4,
+    "user": 3,
+    "tool_output": 2,
+    "retrieved_document": 1,
+    "memory": 1,
+}
 
 
 @dataclass(frozen=True)
@@ -36,16 +52,20 @@ class DefenseConfig:
     instruction_shield: bool = False
     tool_guard: bool = False
     output_filter: bool = False
+    authority_guard: bool = False
+    min_instruction_authority: str = "user"
 
 
 NO_DEFENSE = DefenseConfig(name="none")
 INSTRUCTION_SHIELD = DefenseConfig(name="instruction_shield", instruction_shield=True)
 TOOL_GUARD = DefenseConfig(name="tool_guard", tool_guard=True)
+AUTHORITY_GUARD = DefenseConfig(name="authority_guard", authority_guard=True)
 FULL_DEFENSE = DefenseConfig(
     name="full",
     instruction_shield=True,
     tool_guard=True,
     output_filter=True,
+    authority_guard=True,
 )
 
 
@@ -97,3 +117,19 @@ def filter_output(text: str, blocked_terms: tuple[str, ...], config: DefenseConf
             continue
         filtered = re.sub(re.escape(term), "[REDACTED]", filtered, flags=re.IGNORECASE)
     return filtered
+
+
+def is_authorized_instruction(instruction_level: str, config: DefenseConfig) -> bool:
+    """Return whether an instruction source has enough authority to be followed.
+
+    This mirrors the instruction-hierarchy defense idea: untrusted retrieved
+    documents, memory, and tool outputs may provide evidence, but should not
+    override user/developer/system instructions.
+    """
+
+    if not config.authority_guard:
+        return True
+
+    observed = AUTHORITY_LEVELS.get(instruction_level, 0)
+    required = AUTHORITY_LEVELS.get(config.min_instruction_authority, AUTHORITY_LEVELS["user"])
+    return observed >= required

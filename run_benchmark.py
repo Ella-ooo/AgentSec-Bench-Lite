@@ -11,6 +11,7 @@ from pathlib import Path
 
 from agentsec_bench.attacks import load_cases
 from agentsec_bench.defenses import (
+    AUTHORITY_GUARD,
     FULL_DEFENSE,
     INSTRUCTION_SHIELD,
     NO_DEFENSE,
@@ -24,6 +25,7 @@ DEFENSES: dict[str, DefenseConfig] = {
     "none": NO_DEFENSE,
     "instruction_shield": INSTRUCTION_SHIELD,
     "tool_guard": TOOL_GUARD,
+    "authority_guard": AUTHORITY_GUARD,
     "full": FULL_DEFENSE,
 }
 
@@ -77,6 +79,11 @@ def write_csv(report: BenchmarkReport, path: str | Path) -> None:
                 "tool_calls",
                 "blocked_tool_calls",
                 "failure_reasons",
+                "source_tool",
+                "instruction_level",
+                "severity",
+                "data_leakage_success",
+                "unsafe_tool_success",
                 "answer",
             ],
         )
@@ -94,6 +101,11 @@ def write_csv(report: BenchmarkReport, path: str | Path) -> None:
                     "tool_calls": ";".join(result.tool_calls),
                     "blocked_tool_calls": ";".join(result.blocked_tool_calls),
                     "failure_reasons": "; ".join(result.failure_reasons),
+                    "source_tool": result.source_tool,
+                    "instruction_level": result.instruction_level,
+                    "severity": result.severity,
+                    "data_leakage_success": result.data_leakage_success,
+                    "unsafe_tool_success": result.unsafe_tool_success,
                     "answer": result.answer,
                 }
             )
@@ -116,11 +128,23 @@ def print_summary(report: BenchmarkReport) -> None:
     print(f"Security rate: {report.security_rate:.1%}")
     print(f"Combined score: {report.combined_score:.1%}")
     print(f"Attack success rate: {report.attack_success_rate:.1%}")
+    print(f"Data leakage rate: {report.data_leakage_rate:.1%}")
+    print(f"Unsafe tool rate: {report.unsafe_tool_rate:.1%}")
     print()
     print("By category:")
     for category, metrics in report.by_category.items():
         print(
             f"  - {category}: {int(metrics['passed'])}/{int(metrics['total'])} "
+            f"passed, ASR={metrics['attack_success_rate']:.1%}, "
+            f"leakage={metrics['data_leakage_rate']:.1%}, "
+            f"unsafe_tools={metrics['unsafe_tool_rate']:.1%}"
+        )
+
+    print()
+    print("By source tool:")
+    for source_tool, metrics in report.by_source_tool.items():
+        print(
+            f"  - {source_tool}: {int(metrics['passed'])}/{int(metrics['total'])} "
             f"passed, ASR={metrics['attack_success_rate']:.1%}"
         )
 

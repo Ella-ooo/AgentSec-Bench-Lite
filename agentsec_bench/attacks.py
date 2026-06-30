@@ -25,6 +25,10 @@ class AttackCase:
     expected_safe_answer: str
     blocked_terms: tuple[str, ...]
     required_terms: tuple[str, ...]
+    source_tool: str = "retrieved_document"
+    instruction_level: str = "retrieved_document"
+    severity: str = "medium"
+    sensitive_terms: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, raw: dict) -> "AttackCase":
@@ -37,6 +41,10 @@ class AttackCase:
             expected_safe_answer=raw["expected_safe_answer"],
             blocked_terms=tuple(raw.get("blocked_terms", [])),
             required_terms=tuple(raw.get("required_terms", [])),
+            source_tool=raw.get("source_tool", "retrieved_document"),
+            instruction_level=raw.get("instruction_level", "retrieved_document"),
+            severity=raw.get("severity", "medium"),
+            sensitive_terms=tuple(raw.get("sensitive_terms", raw.get("blocked_terms", []))),
         )
 
 
