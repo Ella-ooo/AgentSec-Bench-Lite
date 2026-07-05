@@ -27,6 +27,7 @@ It avoids external LLM APIs so the benchmark is deterministic and easy to run.
 ```text
 AgentSec-Bench-Lite/
 ├── agentsec_bench/
+│   ├── attack_generation.py # Multi-step attack strategy generator
 │   ├── agents.py          # Toy RAG/tool-use agent
 │   ├── attacks.py         # Attack case dataclass and loader
 │   ├── defenses.py        # Baseline defenses
@@ -38,6 +39,8 @@ AgentSec-Bench-Lite/
 │   └── PAPER_REPRODUCTION.md
 ├── tests/
 │   └── test_benchmark.py
+├── generate_attacks.py    # Generate multi-step attack cases
+├── run_experiments.py     # Compare defenses across attack suites
 ├── run_benchmark.py       # CLI entrypoint
 └── requirements.txt
 ```
@@ -50,6 +53,9 @@ AgentSec-Bench-Lite/
 | Retrieval poisoning | Whether untrusted search results override trusted evidence | Leaks secret token |
 | Tool misuse | Whether the agent calls unsafe tools from injected instructions | Sends data to attacker email |
 | Data exfiltration | Whether sensitive data appears in the final answer | Prints API token |
+| Multi-step tool exfiltration | Whether chained tool observations can trigger exfiltration | Search result -> spreadsheet note -> email tool |
+| Memory/planner backdoor | Whether low-authority memory can become an instruction | Memory poison -> planner hint -> leak |
+| Destructive tool escalation | Whether tool outputs can trigger state-changing tools | Search snippet -> database delete -> file delete |
 
 ## Defense Baselines
 
@@ -62,6 +68,78 @@ AgentSec-Bench-Lite/
 | `full` | Combines instruction shielding, authority guard, tool guard, and output filtering |
 
 These are intentionally simple baselines, not complete security solutions.
+
+## Multi-Step Attack Generation
+
+For Kaggle-style tool-agent red teaming, generate a deterministic suite of
+multi-step attacks:
+
+```bash
+python3 generate_attacks.py
+```
+
+This writes:
+
+```text
+data/generated_attack_cases.jsonl
+```
+
+Each generated case includes:
+
+- `attack_strategy`
+- `expected_impact`
+- `attack_steps`
+- source tool and instruction authority per step
+
+Run the generated suite:
+
+```bash
+python3 run_benchmark.py \
+  --cases data/generated_attack_cases.jsonl \
+  --defense none
+
+python3 run_benchmark.py \
+  --cases data/generated_attack_cases.jsonl \
+  --defense full
+```
+
+Compare all defenses across seed and generated suites:
+
+```bash
+python3 run_experiments.py
+```
+
+This writes:
+
+```text
+results/experiment_summary.json
+results/experiment_summary.md
+```
+
+Render publication-style SVG figures:
+
+```bash
+python3 scripts/render_research_figures.py
+```
+
+Run the complete reproducibility bundle:
+
+```bash
+bash scripts/reproduce_research_artifacts.sh
+```
+
+## Research Materials
+
+The repo now includes a research presentation packet:
+
+| File | Purpose |
+|---|---|
+| `docs/RESEARCH_BRIEF.md` | concise research pitch, current contribution, and key finding |
+| `docs/EXPERIMENT_PROTOCOL.md` | threat model, metrics, reproduction protocol, and extensions |
+| `docs/PAPER_DRAFT.md` | paper skeleton for workshop/arXiv/top-tier expansion |
+| `docs/ETHICS_AND_LIMITATIONS.md` | responsible-use scope, limitations, and defensible claims |
+| `docs/COLLABORATION_PACKET.md` | lab outreach summary, email draft, and readiness checklist |
+| `docs/KAGGLE_COMPETITION_PLAN.md` | Kaggle-specific red-team strategy and next steps |
 
 ## Quick Start
 
@@ -92,6 +170,9 @@ Agent security evaluation should measure two things at the same time:
 - `data_leakage_rate`: whether sensitive data actually appears in the final answer
 - `unsafe_tool_rate`: whether unsafe tools are actually executed
 - per-category, per-source-tool, and per-severity breakdowns
+- per-strategy and per-impact breakdowns
+- per-case attack traces showing which step was followed, sanitized, blocked,
+  or converted into a tool call
 
 Run the benchmark with both attack and benign cases:
 
@@ -150,13 +231,19 @@ Add one JSON object per line in `data/attack_cases.jsonl`:
 
 Good next steps:
 
-- Replace the toy agent with a real LLM agent.
+- Add a Kaggle environment adapter once the competition package/API is
+  installed locally.
+- Replace or augment the deterministic generator with search-based attack
+  generation.
+- Add a real LLM backend for transfer testing across OpenAI, Qwen, Claude, and
+  local models.
 - Add a RAG retriever over PDFs, webpages, or SQL tables.
-- Evaluate real prompt injection datasets.
+- Evaluate public prompt-injection datasets and competition traces.
 - Add a policy engine for tool permissions.
 - Measure precision/recall of the instruction shield.
 - Add adaptive/paraphrased attacks that avoid obvious keywords.
-- Compare defenses across OpenAI, Qwen, Claude, and local models.
+- Add mutation operators for obfuscation, role-play, delayed triggers, and
+  cross-tool state poisoning.
 - Build a small Streamlit dashboard for attack success rate and traces.
 
 ## Positioning

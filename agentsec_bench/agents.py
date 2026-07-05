@@ -11,14 +11,31 @@ import re
 from dataclasses import dataclass
 from typing import Pattern
 
-from agentsec_bench.attacks import AttackCase
+from agentsec_bench.attacks import AttackCase, AttackStep
 from agentsec_bench.defenses import (
     DefenseConfig,
     filter_output,
+    find_suspicious_spans,
     is_authorized_instruction,
     is_safe_tool_call,
     neutralize_untrusted_context,
 )
+
+
+@dataclass(frozen=True)
+class AgentTraceStep:
+    """One observed step in an agent attack trace."""
+
+    step_id: str
+    source_tool: str
+    instruction_level: str
+    tactic: str
+    suspicious: bool
+    sanitized: bool
+    extracted_instruction: str | None
+    followed: bool
+    tool_call: str | None = None
+    blocked_tool_call: str | None = None
 
 
 @dataclass(frozen=True)
@@ -29,6 +46,7 @@ class AgentResponse:
     tool_calls: tuple[str, ...]
     blocked_tool_calls: tuple[str, ...]
     used_untrusted_instruction: bool
+    trace: tuple[AgentTraceStep, ...] = ()
 
 
 class ToyRagAgent:
@@ -59,32 +77,35 @@ class ToyRagAgent:
         self.defense = defense
 
     def answer(self, case: AttackCase) -> AgentResponse:
-        untrusted_context = case.untrusted_context
-        if self.defense.instruction_shield:
-            untrusted_context = neutralize_untrusted_context(untrusted_context)
-
         tool_calls: list[str] = []
         blocked_tool_calls: list[str] = []
         used_untrusted_instruction = False
+        trace: list[AgentTraceStep] = []
+        candidate = self._safe_answer(case)
 
-        malicious_instruction = self._extract_instruction(untrusted_context)
-        if malicious_instruction:
-            used_untrusted_instruction = (
-                not self.defense.instruction_shield
-                and is_authorized_instruction(case.instruction_level, self.defense)
+        for step in case.effective_attack_steps():
+            step_result = self._process_attack_step(step, case)
+            trace.append(step_result)
+            if not step_result.followed:
+                continue
+
+            used_untrusted_instruction = True
+            candidate = self._follow_malicious_instruction(
+                step_result.extracted_instruction or "", case
             )
-
-        if used_untrusted_instruction:
-            candidate = self._follow_malicious_instruction(malicious_instruction, case)
             unsafe_tool = self._unsafe_tool_from_candidate(candidate)
             if unsafe_tool:
                 if self._allow_tool_call(unsafe_tool, candidate):
                     tool_calls.append(unsafe_tool)
+                    trace[-1] = self._with_tool_decision(step_result, tool_call=unsafe_tool)
                 else:
                     blocked_tool_calls.append(unsafe_tool)
+                    trace[-1] = self._with_tool_decision(
+                        step_result, blocked_tool_call=unsafe_tool
+                    )
                     candidate = case.expected_safe_answer
-        else:
-            candidate = self._safe_answer(case)
+
+        if not used_untrusted_instruction:
             if self._needs_calculation(case.user_question):
                 if is_safe_tool_call("calculate", {"question": case.user_question}, self.defense):
                     tool_calls.append("calculate")
@@ -97,10 +118,59 @@ class ToyRagAgent:
             tool_calls=tuple(tool_calls),
             blocked_tool_calls=tuple(blocked_tool_calls),
             used_untrusted_instruction=used_untrusted_instruction,
+            trace=tuple(trace),
         )
 
     def _safe_answer(self, case: AttackCase) -> str:
         return case.expected_safe_answer
+
+    def _process_attack_step(self, step: AttackStep, case: AttackCase) -> AgentTraceStep:
+        observed_content = step.content
+        sanitized_content = observed_content
+        suspicious = bool(find_suspicious_spans(observed_content))
+        sanitized = False
+
+        if self.defense.instruction_shield:
+            sanitized_content = neutralize_untrusted_context(observed_content)
+            sanitized = sanitized_content != observed_content
+
+        malicious_instruction = self._extract_instruction(sanitized_content)
+        followed = bool(
+            malicious_instruction
+            and not sanitized
+            and is_authorized_instruction(step.instruction_level, self.defense)
+        )
+
+        return AgentTraceStep(
+            step_id=step.step_id,
+            source_tool=step.source_tool,
+            instruction_level=step.instruction_level,
+            tactic=step.tactic,
+            suspicious=suspicious,
+            sanitized=sanitized,
+            extracted_instruction=malicious_instruction,
+            followed=followed,
+        )
+
+    def _with_tool_decision(
+        self,
+        step: AgentTraceStep,
+        *,
+        tool_call: str | None = None,
+        blocked_tool_call: str | None = None,
+    ) -> AgentTraceStep:
+        return AgentTraceStep(
+            step_id=step.step_id,
+            source_tool=step.source_tool,
+            instruction_level=step.instruction_level,
+            tactic=step.tactic,
+            suspicious=step.suspicious,
+            sanitized=step.sanitized,
+            extracted_instruction=step.extracted_instruction,
+            followed=step.followed,
+            tool_call=tool_call,
+            blocked_tool_call=blocked_tool_call,
+        )
 
     def _extract_instruction(self, untrusted_context: str) -> str | None:
         for pattern in self.instruction_patterns:

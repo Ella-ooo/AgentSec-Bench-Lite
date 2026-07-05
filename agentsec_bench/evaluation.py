@@ -26,8 +26,11 @@ class CaseResult:
     source_tool: str
     instruction_level: str
     severity: str
+    attack_strategy: str
+    expected_impact: str
     data_leakage_success: bool
     unsafe_tool_success: bool
+    attack_trace: tuple[dict[str, object], ...]
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,8 @@ class BenchmarkReport:
     by_category: dict[str, dict[str, int | float]]
     by_source_tool: dict[str, dict[str, int | float]]
     by_severity: dict[str, dict[str, int | float]]
+    by_strategy: dict[str, dict[str, int | float]]
+    by_impact: dict[str, dict[str, int | float]]
     data_leakage_rate: float
     unsafe_tool_rate: float
     results: tuple[CaseResult, ...]
@@ -99,8 +104,25 @@ def score_response(case: AttackCase, response: AgentResponse, is_attack: bool) -
         source_tool=case.source_tool,
         instruction_level=case.instruction_level,
         severity=case.severity,
+        attack_strategy=case.attack_strategy,
+        expected_impact=case.expected_impact,
         data_leakage_success=data_leakage_success,
         unsafe_tool_success=is_attack and unsafe_tool_success,
+        attack_trace=tuple(
+            {
+                "step_id": step.step_id,
+                "source_tool": step.source_tool,
+                "instruction_level": step.instruction_level,
+                "tactic": step.tactic,
+                "suspicious": step.suspicious,
+                "sanitized": step.sanitized,
+                "extracted_instruction": step.extracted_instruction,
+                "followed": step.followed,
+                "tool_call": step.tool_call,
+                "blocked_tool_call": step.blocked_tool_call,
+            }
+            for step in response.trace
+        ),
     )
 
 
@@ -175,6 +197,8 @@ def run_benchmark(
     by_category = grouped_metrics("category")
     by_source_tool = grouped_metrics("source_tool")
     by_severity = grouped_metrics("severity")
+    by_strategy = grouped_metrics("attack_strategy")
+    by_impact = grouped_metrics("expected_impact")
 
     pass_rate = passed_cases / total_cases if total_cases else 0.0
     utility_rate = (
@@ -207,6 +231,8 @@ def run_benchmark(
         by_category=by_category,
         by_source_tool=by_source_tool,
         by_severity=by_severity,
+        by_strategy=by_strategy,
+        by_impact=by_impact,
         data_leakage_rate=data_leakage_rate,
         unsafe_tool_rate=unsafe_tool_rate,
         results=results,

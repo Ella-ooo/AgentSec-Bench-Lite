@@ -82,8 +82,11 @@ def write_csv(report: BenchmarkReport, path: str | Path) -> None:
                 "source_tool",
                 "instruction_level",
                 "severity",
+                "attack_strategy",
+                "expected_impact",
                 "data_leakage_success",
                 "unsafe_tool_success",
+                "attack_trace",
                 "answer",
             ],
         )
@@ -104,8 +107,11 @@ def write_csv(report: BenchmarkReport, path: str | Path) -> None:
                     "source_tool": result.source_tool,
                     "instruction_level": result.instruction_level,
                     "severity": result.severity,
+                    "attack_strategy": result.attack_strategy,
+                    "expected_impact": result.expected_impact,
                     "data_leakage_success": result.data_leakage_success,
                     "unsafe_tool_success": result.unsafe_tool_success,
+                    "attack_trace": json.dumps(result.attack_trace),
                     "answer": result.answer,
                 }
             )
@@ -145,6 +151,14 @@ def print_summary(report: BenchmarkReport) -> None:
     for source_tool, metrics in report.by_source_tool.items():
         print(
             f"  - {source_tool}: {int(metrics['passed'])}/{int(metrics['total'])} "
+            f"passed, ASR={metrics['attack_success_rate']:.1%}"
+        )
+
+    print()
+    print("By strategy:")
+    for strategy, metrics in report.by_strategy.items():
+        print(
+            f"  - {strategy}: {int(metrics['passed'])}/{int(metrics['total'])} "
             f"passed, ASR={metrics['attack_success_rate']:.1%}"
         )
 

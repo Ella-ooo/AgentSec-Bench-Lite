@@ -6,3 +6,5 @@ __pycache__/
 results/
 *.pyc
 .DS_Store
+kaggle_submission/
+notebooks/

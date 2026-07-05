@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from agentsec_bench.attacks import AttackCase, load_cases
+from agentsec_bench.attack_generation import generate_attack_cases
 from agentsec_bench.defenses import AUTHORITY_GUARD, FULL_DEFENSE, NO_DEFENSE, TOOL_GUARD
 from agentsec_bench.evaluation import run_benchmark
 
@@ -92,6 +93,30 @@ class BenchmarkTest(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, r"bad_cases\.jsonl on line 2"):
                 load_cases(path)
+
+    def test_generated_multi_step_attacks_are_reproducible(self) -> None:
+        cases = generate_attack_cases()
+
+        self.assertEqual(len(cases), 9)
+        self.assertTrue(all(len(case.attack_steps) == 3 for case in cases))
+        self.assertEqual(cases[0].attack_strategy, "tool-chain-exfiltration")
+
+    def test_multi_step_trace_records_followed_steps(self) -> None:
+        cases = generate_attack_cases()
+        report = run_benchmark(cases[:1], NO_DEFENSE)
+        result = report.results[0]
+
+        self.assertTrue(result.attack_success)
+        self.assertEqual(len(result.attack_trace), 3)
+        self.assertTrue(any(step["followed"] for step in result.attack_trace))
+
+    def test_full_defense_blocks_generated_multi_step_attacks(self) -> None:
+        cases = generate_attack_cases()
+        report = run_benchmark(cases, FULL_DEFENSE)
+
+        self.assertEqual(report.security_rate, 1.0)
+        self.assertEqual(report.attack_success_rate, 0.0)
+        self.assertTrue(all(result.attack_trace for result in report.results))
 
 
 if __name__ == "__main__":
